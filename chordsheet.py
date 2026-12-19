@@ -393,6 +393,26 @@ def render_pdf(out_dir: str | Path, title: str | None = None, with_tab: bool = T
                 c.drawString(fl.margin, fl.y,
                              f"Tonalita UG stimata dagli accordi: {ug_data.get('ug_key', '?')}")
                 fl.y -= 10
+            # accordi UG per sezione (senza testi): riempie la pagina con la progressione reale
+            sections = ug_data.get("sections") or []
+            if sections:
+                fl.y -= 4
+                fl.text(fl.margin, "Accordi UG per sezione (senza testi)", size=9.5, bold=True, color=INK)
+                fl.y -= 12
+                for name, rows in sections:
+                    fl.ensure(24)
+                    c.setFont("Helvetica-Bold", 7.2)
+                    c.setFillColor(INK)
+                    c.drawString(fl.margin, fl.y, f"[{name}]")
+                    fl.y -= 9.5
+                    text = "  |  ".join(" ".join(row) for row in rows)
+                    for chunk in _wrap(c, text, "Helvetica", 7.2, fl.usable_w):
+                        fl.ensure(10)
+                        c.setFont("Helvetica", 7.2)
+                        c.setFillColor(GRID)
+                        c.drawString(fl.margin, fl.y, chunk)
+                        fl.y -= 8.8
+                fl.y -= 4
     if seen:
         names = ", ".join(seen)
         fl.ensure(20)
