@@ -20,7 +20,7 @@ DRIVE_REMOTE = "voloirex:Music/sheets"
 def pdf_stem(title: str) -> str:
     """Titolo -> nome file PDF sicuro per Windows (senza estensione)."""
     t = str(title or "").strip()
-    for a, b in (("＂", '"'), ("“", '"'), ("”", '"'), ("‘", "'"), ("’", "'")):
+    for a, b in (("＂", '"'), ("“", '"'), ("”", '"'), ("‘", "'"), ("’", "'"), ("\ufffd", " - ")):
         t = t.replace(a, b)
     t = t.replace('"', "").replace("'", "")
     t = re.sub(r'[<>:"/\\|?*\u2022\u00b7\u2013\u2014]+', " - ", t)
