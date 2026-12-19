@@ -1,0 +1,9 @@
+# creato con Python 3.11 (uv venv --python 3.11 .venv)
+basic-pitch==0.4.0
+librosa==0.11.0
+pretty_midi==0.2.11.post0
+soundfile==0.14.0
+reportlab==5.1.3
+numpy<2
+setuptools<81
+# opzionale per le anteprime PNG dei PDF: pymupdf
