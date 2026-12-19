@@ -10,7 +10,7 @@ Flusso (tutto in locale):
   3. beam search corda/tasto + griglia 1/16 -> tab ASCII        [tab.txt/tab.json]
   4. (opz.) verifica Ultimate Guitar -> ug.json
   5. chordsheet.py -> chordsheet.pdf: info, box diteggiature, giro per battuta,
-                      verifica UG, appendice tablatura ASCII
+                      tab grafica e testo locale, confronto UG
   6. publish.py -> ~/Music/sheets/<titolo>.pdf e Drive voloirex:Music/sheets/<titolo>.pdf
   7. rimuove la work dir (resta solo con --keep-work)
 
@@ -49,7 +49,13 @@ def run(audio: Path, out_dir: Path, skip_transcribe: bool = False,
         tuning: str | None = None, capo: int = 0, title: str | None = None,
         ug_query: str | None = None, no_ug: bool = False,
         source_url: str | None = None, with_tab: bool = True,
-        keep_work: bool = False, do_publish: bool = True) -> dict:
+        keep_work: bool = False, do_publish: bool = True, lyrics: Path | None = None) -> dict:
+    if lyrics is None and audio.with_suffix(".lrc").is_file():
+        lyrics = audio.with_suffix(".lrc")
+    if lyrics:
+        if not lyrics.is_file() or lyrics.suffix.lower() not in (".lrc", ".txt"):
+            raise ValueError(f"Serve un file .lrc o .txt leggibile: {lyrics}")
+        print(f"[testo] {lyrics.name}")
     open_strings = parse_tuning(tuning)
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -110,7 +116,8 @@ def run(audio: Path, out_dir: Path, skip_transcribe: bool = False,
 
     # --- PDF unico ------------------------------------------------------------
     pdf_path = chordsheet_mod.render_pdf(out_dir, title=title, with_tab=with_tab,
-                                         tuning=tuning, capo=capo, source_url=source_url)
+                                         tuning=tuning, capo=capo, source_url=source_url,
+                                         include_ug=bool(ug_tab), lyrics=lyrics)
     print(f"[chordsheet] {pdf_path}")
 
     published = {"local": None, "drive": None}
@@ -129,7 +136,7 @@ def run(audio: Path, out_dir: Path, skip_transcribe: bool = False,
         "capo": capo, "elapsed": round(time.time() - t0, 1),
         "chordsheet": str(pdf_path), **published,
     }
-    if not keep_work:
+    if not keep_work and do_publish:
         shutil.rmtree(out_dir, ignore_errors=True)
     return summary
 
@@ -149,7 +156,8 @@ def main() -> int:
     ap.add_argument("--work-dir", default=None, help="work dir (default output/<slug>)")
     ap.add_argument("--keep-work", action="store_true", help="non cancellare la work dir")
     ap.add_argument("--no-publish", action="store_true", help="non copiare in ~/Music/sheets ne' su Drive")
-    ap.add_argument("--no-tab", action="store_true", help="niente appendice tab ASCII nel PDF")
+    ap.add_argument("--no-tab", action="store_true", help="ometti le pagine di tablatura")
+    ap.add_argument("--lyrics", type=Path, help="testo locale .lrc sincronizzato oppure .txt in appendice")
     a = ap.parse_args()
     if not a.audio:
         ap.error("serve il percorso di un file audio")
@@ -160,7 +168,8 @@ def main() -> int:
     title = a.title or audio.stem
     work = Path(a.work_dir).expanduser() if a.work_dir else HERE / "output" / slugify(title)
     s = run(audio, work, a.skip_transcribe, a.tuning, a.capo, title, a.ug_query, a.no_ug,
-            a.source_url, not a.no_tab, a.keep_work, not a.no_publish)
+            a.source_url, not a.no_tab, a.keep_work or bool(a.work_dir), not a.no_publish,
+            a.lyrics.expanduser().resolve() if a.lyrics else None)
     print(f"\nguitar-me - {s['title']}")
     print(f"  tonalita {s['key']} (corr {s['key_corr']}) | BPM {s['tempo']} | {s['bars']} battute | "
           f"{s['notes']} note | accordatura {s['tuning']} | capo {s['capo'] or 'nessuno'} | "

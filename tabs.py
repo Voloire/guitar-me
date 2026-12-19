@@ -76,7 +76,7 @@ def cluster_notes(notes: list[dict], open_strings: list[int], capo: int):
 
 def voicings_for(pitches: list[int], open_strings: list[int], capo: int) -> list[dict]:
     """All playable fingerings for one cluster, sorted by intrinsic cost."""
-    if not pitches:
+    if not pitches or len(pitches) > len(open_strings):
         return []
     per_note = [pitch_options(p, open_strings, capo) for p in pitches]
     if any(not o for o in per_note):
@@ -87,7 +87,8 @@ def voicings_for(pitches: list[int], open_strings: list[int], capo: int) -> list
         if len(set(strings)) != len(strings):
             continue
         frets = [f for _, f in combo]
-        span = max(frets) - min(frets) if len(frets) > 1 else 0
+        held = [f for f in frets if f > 0]  # la corda a vuoto non impegna la mano
+        span = max(held) - min(held) if held else 0
         if span > MAX_SPAN:
             continue
         mean_fret = sum(frets) / len(frets)
@@ -103,12 +104,12 @@ def voicings_for(pitches: list[int], open_strings: list[int], capo: int) -> list
 def assign_fingerings(clusters: list[dict], open_strings: list[int], capo: int) -> list[dict]:
     """Beam-search over clusters: keeps playable, positionally smooth fingerings."""
     prev: list[dict] = []
-    history: list[list[dict]] = []
-    for c in clusters:
+    playable = []
+    for index, c in enumerate(clusters):
         vos = voicings_for(c["pitches"], open_strings, capo)
         if not vos:
-            history.append(prev)
             continue
+        playable.append(index)
         cur: list[dict] = []
         for v in vos:
             if not prev:
@@ -126,21 +127,13 @@ def assign_fingerings(clusters: list[dict], open_strings: list[int], capo: int) 
             cur.append({"v": v, "total": best_score, "back": best_prev})
         cur.sort(key=lambda s: s["total"])
         prev = cur[:BELL]
-        history.append(prev)
     chosen: list[dict | None] = [None] * len(clusters)
     if not prev:
         return chosen
     node = prev[0]
-    for i in range(len(clusters) - 1, -1, -1):
-        if not clusters[i]["pitches"]:
-            continue
-        chosen[i] = node["v"] if node else None
-        node = node["back"] if node else None
-        if node is None:
-            for j in range(i - 1, -1, -1):
-                vos = voicings_for(clusters[j]["pitches"], open_strings, capo)
-                chosen[j] = vos[0] if vos else None
-            break
+    for i in reversed(playable):
+        chosen[i] = node["v"]
+        node = node["back"]
     return chosen
 
 
@@ -180,16 +173,22 @@ def render_tab(notes: list[dict], beat_times: list[float], bars_chords: list[dic
     n_bars = (len(grid) - 1 + cols_per_bar - 1) // cols_per_bar
     slots: list[list[dict[int, int]]] = [[{} for _ in range(cols_per_bar)] for _ in range(n_bars)]
 
+    def compatible(cell, voicing):
+        if any(s in cell for s in voicing['strings']):
+            return False
+        pressed = [f for f in (*cell.values(), *voicing['frets']) if f]
+        return not pressed or max(pressed) - min(pressed) <= MAX_SPAN
+
     events = []
     for c, v in zip(clusters, fingerings):
         if not v:
+            dropped += len(c["pitches"])
             continue
         ci = min(range(len(grid)), key=lambda i: abs(grid[i] - c["time"]))
         bar, col = divmod(ci, cols_per_bar)
         if bar >= n_bars:
             bar, col = n_bars - 1, cols_per_bar - 1
-        steps = 0
-        while any(s in slots[bar][col] for s in v["strings"]) and steps < cols_per_bar * 2:
+        while not compatible(slots[bar][col], v):
             col += 1
             if col >= cols_per_bar:
                 col = 0
@@ -197,7 +196,6 @@ def render_tab(notes: list[dict], beat_times: list[float], bars_chords: list[dic
                 if bar >= n_bars:
                     slots.append([{} for _ in range(cols_per_bar)])
                     n_bars += 1
-            steps += 1
         for s, f in zip(v["strings"], v["frets"]):
             slots[bar][col][s] = f
         events.append({
@@ -225,7 +223,7 @@ def render_tab(notes: list[dict], beat_times: list[float], bars_chords: list[dic
         lines.append("")
     header = (f"# Tablatura automatica - accordatura {tun}, {capo_txt}\n"
               f"# Griglia 1/16, {beats_per_bar}/4 assunto, {n_bars} battute\n"
-              f"# Note usate: {sum(len(c['pitches']) for c in clusters)}  "
+              f"# Note usate: {sum(len(e['notes']) for e in events)}  "
               f"scartate: {dropped}\n\n")
     return header + "\n".join(lines), {
         "events": events, "dropped": dropped, "bars": n_bars,

@@ -144,23 +144,17 @@ def parse_wiki(content: str) -> dict:
     sections: list[tuple[str, list[list[str]]]] = []
     cur_name = "(intro)"
     cur_lines: list[list[str]] = []
-    section_order: dict[str, int] = {}
 
     def flush():
         nonlocal cur_lines
         if cur_lines:
-            if cur_name in section_order:
-                idx = section_order[cur_name]
-                sections[idx][1].extend(cur_lines)
-            else:
-                section_order[cur_name] = len(sections)
-                sections.append((cur_name, cur_lines))
+            sections.append((cur_name, cur_lines))  # conserva anche i ritornelli ripetuti
             cur_lines = []
 
     for line in content.replace("\r", "").split("\n"):
-        s = line.strip()
+        s = line.replace("[tab]", "").replace("[/tab]", "").strip()
         m = re.match(r"^\[([A-Za-z][A-Za-z0-9 /#-]{0,30})\]$", s)
-        if m and m.group(1).lower() not in ("tab", "ch", "verse", "start"):
+        if m and m.group(1).lower() not in ("tab", "ch", "start"):
             if m.group(1).lower() in ("end",):
                 continue
             flush()

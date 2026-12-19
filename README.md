@@ -8,32 +8,37 @@ MP3/WAV ──(Basic Pitch)─────────────────�
         ──(librosa beat + chroma dalle note + Viterbi)─> accordi per battuta
         ──(beam search corda/tasto + griglia 1/16)─> tablatura ASCII
         ──(Ultimate Guitar, opzionale)──────────> verifica accordi
-        ──(reportlab + chords-db)──────────────> UN PDF: info + box diteggiature + giro + tab + UG
+        ──(DesignCraft + ReportLab + PyMuPDF)──> PDF di studio: mappa, TAB, box, testo, confronto
         ──(publish.py)─────────────────────────> ~/Music/sheets/<titolo>.pdf + Drive voloirex:Music/sheets
 ```
 
 La work dir con i file intermedi (`notes.json`, `chords.json`, `tab.txt`, ...) viene cancellata alla
 fine: il deliverable è solo il PDF. Con `--keep-work` resta per debug.
 
-## Cosa contiene il PDF
+## Quaderno di studio A4
 
-1. **Intestazione**: titolo, tonalità stimata (con correlazione), BPM, metro assunto, battute,
-   accordatura, capotasto, nota sul metodo, data, URL sorgente (se passato).
-2. **Diteggiature degli accordi**: un box per ogni accordo usato (ordine di prima comparsa) con
-   corde, tasti, dita 1–4, barré, X/O, posizione `Nfr`; dati da `data/guitar.json`
-   (tombatossals/chords-db, MIT). Con capo i box sono trasposti all'indietro (forme relative al capo).
-3. **Giro armonico per battuta**: griglia con numero battuta e accordo.
-4. **Verifica Ultimate Guitar** (se trovata una versione): canzone, versione, rating/voti, URL,
-   tonalità UG stimata dagli accordi, nostra stima, trasposizione migliore e accordi in comune.
-5. **Appendice**: tablatura ASCII completa (una battuta per blocco, accordo in testa).
+- **Mappa**: tonalità, tempo, metro, accordatura e capo. Clic su una riga per raggiungere la pagina relativa; “Mappa” in fondo torna all'indice. I tempi sulle TAB aprono il passaggio se è stato fornito il link YouTube.
+- **Studio**: due battute per riga, fino a dodici per pagina. Accordo stimato, forma suggerita e sei corde stanno sempre insieme. In rame sono evidenziate le coppie corda/tasto riscontrate nella battuta, anche in arpeggio; il colore non prova che l'intero accordo venga suonato simultaneamente. “Forma guida” indica meno di due corde coincidenti. Nei box: 1–4 dita, x muta, o a vuoto, numero laterale primo tasto. Nella TAB: numeri di tasto, 0 a vuoto, cantino in alto.
+- **Testo**: `--lyrics brano.lrc` (UTF-8, stessa esecuzione; es. `[00:12.30]Prima frase`). In mancanza dell'opzione viene cercato solo un .lrc con lo stesso nome dell'audio. Ingressi a livello di battuta, non sillabici. Righe estese, fuori durata e `--lyrics brano.txt` nel prontuario. Senza testo non compaiono righe inventate. Controllare l'anteprima prima di pubblicare: il testo entra nel PDF anche su Drive.
+- **Prontuario**: forme riassuntive, confronto opzionale con Ultimate Guitar con ordine delle sezioni e trasposizione indicata, spazio per gli appunti. La versione UG non determina la scansione temporale della registrazione.
+
+### Modello DesignCraft
+
+Aprire `data/studio.designcraft` in DesignCraft. Le pagine 1, 2 e 3 sono le matrici per mappa, studio e prontuario. La pagina genitore contiene marchio e filetti. Esportare tutte e tre le pagine A4 in `data/studio.pdf` senza segni di taglio. Le scritte e i diagrammi dinamici sono disegnati da `chordsheet.py` sopra le matrici; se si muovono i riquadri adeguare anche le coordinate in punti. Nessun avvio dell'app per ogni brano.
+
+Per **ricreare** le matrici originali con DesignCraft CLI 0.22.0 (sovrascrive le modifiche manuali):
+
+```
+designcraft-cli script data/studio.dcs --save data/studio.designcraft --export data/studio.pdf
+.venv\Scripts\python.exe -m unittest -v test_studio
+```
 
 ## Ambiente
 
 Venv dedicato in `.venv` (Python 3.11, creato con `uv venv --python 3.11 .venv`):
 
 ```
-uv pip install --python .venv/Scripts/python.exe basic-pitch librosa pretty_midi soundfile "numpy<2" "setuptools<81" reportlab
-# opzionale, per le anteprime PNG dei PDF: pymupdf
+uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 ```
 
 Note: `numpy<2` serve perché basic-pitch 0.4 usa TensorFlow 2.14; `setuptools<81` perché
@@ -57,11 +62,12 @@ lancia questa pipeline e pubblica il PDF.
 | `--ug-query "..."` | cerca la versione Chords su Ultimate Guitar e la confronta (default: nessuna) |
 | `--no-ug` | salta la verifica Ultimate Guitar |
 | `--source-url URL` | URL sorgente nella riga info del PDF |
-| `--work-dir DIR` | cartella di lavoro (default `output/<slug>`) |
+| `--work-dir DIR` | conserva una cartella di lavoro esplicita (default temporaneo `output/<slug>`) |
+| `--lyrics FILE` | testo locale .lrc o .txt |
 | `--skip-transcribe` | riusa `notes.json` nella work dir |
 | `--keep-work` | non cancellare la work dir |
-| `--no-publish` | non copiare in `~/Music/sheets` né su Drive |
-| `--no-tab` | niente appendice tab ASCII nel PDF |
+| `--no-publish` | anteprima nella work dir conservata, senza pubblicare |
+| `--no-tab` | ometti le pagine di studio |
 
 Ultime righe dello stdout: `DRIVE: <remote o ->` e `RISULTATO: <pdf locale>`.
 
@@ -74,7 +80,7 @@ Ultime righe dello stdout: `DRIVE: <remote o ->` e `RISULTATO: <pdf locale>`.
 | `chords.py` | beat tracking, chroma dalle note, tonalità (Krumhansl), accordi per battuta (Viterbi) |
 | `tabs.py` | beam search corda/tasto (span max 4 tasti, movimento mano minimo), tab ASCII |
 | `ug.py` | mini-client Ultimate Guitar (stdlib): ricerca, scelta versione, accordi, confronto |
-| `chordsheet.py` | generazione del PDF con reportlab (box diteggiature, giro, UG, appendice tab) |
+| `chordsheet.py` | modello DesignCraft, TAB da tab.json, forme da chords-db, LRC, UG |
 | `publish.py` | copia il PDF in `~/Music/sheets` e su Drive via `rclone` (`voloirex:Music/sheets`) |
 | `pipeline.py` | orchestrazione, cleanup work dir, output `RISULTATO`/`DRIVE` |
 | `data/guitar.json` | database diteggiature chords-db (MIT) |
@@ -94,5 +100,4 @@ Step singoli: `transcribe.py <audio> <out>`, `chords.py <out>`, `tabs.py <out> [
   capire se la stima è plausibile.
 - La tab non ha ritmo esatto: è una trascrizione di iniziazione da verificare in Guitar
   Pro / TuxGuitar / MuseScore.
-- I box sono in accordatura standard: con capo sono forme relative al capo; con accordature aperte
-  vanno letti come forme standard trasposte, non come posizioni reali.
+- Le forme del database vengono trasposte per capo e accordature uniformemente ribassate. Con corde alterate singolarmente (es. Drop D o DADGAD) si mostra la TAB, non una forma standard errata.
